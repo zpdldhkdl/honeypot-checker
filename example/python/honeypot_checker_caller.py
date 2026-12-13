@@ -1,4 +1,5 @@
 from web3 import Web3
+from web3.exceptions import ContractLogicError
 from constants.abi import HONEYPOT_CHECKER_ABI
 
 
@@ -7,8 +8,8 @@ class HoneyPotCheckerCaller:
         self.web3 = web3
 
         self.gas_limit = 4_000_000
-        self.gas_price = self.web3.toWei("10", "gwei")
-        self.value = self.web3.toWei("1", "ether")
+        self.gas_price = self.web3.to_wei("10", "gwei")
+        self.value = self.web3.to_wei("1", "ether")
 
         self.honeypot_checker_contract = web3.eth.contract(
             address=contract_address,
@@ -20,13 +21,14 @@ class HoneyPotCheckerCaller:
             result = self.honeypot_checker_contract.functions.check(
                 router_address, path
             ).call({
-                "gasLimit": self.gas_limit,
+                "gas": self.gas_limit,
                 "gasPrice": self.gas_price,
                 "value": self.value
             })
 
             return result
-        except:
+        except ContractLogicError:
+            # only a revert says something about the token; an RPC failure does not
             print("honeypot or lp doesn't exist")
             return None
 

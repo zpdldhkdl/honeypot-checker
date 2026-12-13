@@ -22,15 +22,19 @@ module.exports = class HoneypotCheckerCaller {
   }
 
   async check(routerAddress, path) {
-    const result = await this.honeypotCheckerContract.methods
-      .check(routerAddress, path)
-      .call({
-        value: this.value,
-        gasLimit: this.gasLimit,
-        gasPrice: this.gasPrice,
-      });
-
-    return result;
+    try {
+      return await this.honeypotCheckerContract.methods
+        .check(routerAddress, path)
+        .call({
+          value: this.value,
+          gasLimit: this.gasLimit,
+          gasPrice: this.gasPrice,
+        });
+    } catch (e) {
+      // only a revert says something about the token; an RPC failure does not
+      if (e.message.includes("execution reverted")) return null;
+      throw e;
+    }
   }
 
   calculateTaxFee(estimatedPrice, exactPrice) {

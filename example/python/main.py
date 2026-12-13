@@ -1,6 +1,7 @@
 from web3 import Web3
 from dotenv import load_dotenv
 import os
+import sys
 from honeypot_checker_caller import HoneyPotCheckerCaller
 from constants.config import CONFIG
 from constants.abi import SIMPLE_BEP20
@@ -24,8 +25,8 @@ if __name__ == "__main__":
     router_address = config.get("PANCAKE_SWAP_ROUTER_ADDRESS")
 
     base_token_address = config.get("WBNB_ADDRESS")
-    target_token_address = w3.toChecksumAddress(
-        "0x55d398326f99059ff775485246999027b3197955")
+    target_token_address = w3.to_checksum_address(
+        sys.argv[1] if len(sys.argv) > 1 else "0x55d398326f99059ff775485246999027b3197955")
 
     path = [base_token_address, target_token_address]
 

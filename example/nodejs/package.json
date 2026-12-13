@@ -1,9 +1,10 @@
 {
-  "name": "honeypot-checker-exmpale",
+  "name": "honeypot-checker-example",
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
   "scripts": {
+    "test": "node --test",
     "start:testnet": "ENV=TESTNET node ./src/index",
     "start:mainnet": "ENV=MAINNET node ./src/index"
   },
