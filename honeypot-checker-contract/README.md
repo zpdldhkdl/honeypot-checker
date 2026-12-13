@@ -2,6 +2,13 @@
 
 create an .env file according to the format of the .env.example file.
 
+test 👇
+
+```shell
+npm install
+npm test
+```
+
 deploy 👇
 
 ```shell
