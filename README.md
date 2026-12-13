@@ -1,5 +1,7 @@
 # honeypot-checker
 
+[![CI](https://github.com/zpdldhkdl/honeypot-checker/actions/workflows/ci.yml/badge.svg)](https://github.com/zpdldhkdl/honeypot-checker/actions/workflows/ci.yml)
+
 Checks whether a BSC token can actually be sold before you buy it.
 
 A honeypot token lets you buy but blocks or heavily taxes the sell. This project simulates a buy and a sell against the real liquidity pool in a single `eth_call`, so nothing is sent on chain and no private key or BNB is needed.
