@@ -1,7 +1,7 @@
 {
   "name": "evm-honeypot-checker",
-  "version": "1.5.0",
-  "description": "Check whether a token can be sold before you buy it, on BSC, Ethereum and Arbitrum",
+  "version": "1.6.0",
+  "description": "Check whether a token can be sold before you buy it, on BSC, Ethereum, Base and Arbitrum",
   "main": "src/index.js",
   "bin": {
     "honeypot-checker": "src/cli.js"
@@ -23,6 +23,8 @@
     "token",
     "bsc",
     "ethereum",
+    "base",
+    "uniswap-v4",
     "arbitrum"
   ],
   "license": "MIT",

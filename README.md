@@ -2,14 +2,15 @@
 
 [![CI](https://github.com/zpdldhkdl/honeypot-checker/actions/workflows/ci.yml/badge.svg)](https://github.com/zpdldhkdl/honeypot-checker/actions/workflows/ci.yml)
 
-Checks whether a token on BSC, Ethereum or Arbitrum can actually be sold before you buy it.
+Checks whether a token on BSC, Ethereum, Base or Arbitrum can actually be sold before you buy it.
 
-A honeypot token lets you buy but blocks or heavily taxes the sell. This project simulates a buy and a sell against the real liquidity pool in a single `eth_call`. Nothing is deployed or sent on chain, and no private key or funds are needed.
+A honeypot token lets you buy but blocks or heavily taxes the sell. This project simulates a buy and a sell against the real liquidity pool. Nothing is deployed or sent on chain, and no private key or funds are needed.
 
 | Network | `--chain` | Checked pools |
 | --- | --- | --- |
 | BSC | `bsc` (default) | PancakeSwap V2, V3 |
-| Ethereum | `ethereum` | Uniswap V2, V3 |
+| Ethereum | `ethereum` | Uniswap V2, V3, V4 |
+| Base | `base` | Uniswap V2, V4 and PancakeSwap V3 |
 | Arbitrum | `arbitrum` | Uniswap V2, V3 |
 | BSC testnet | `bsc-testnet` | PancakeSwap V2, V3 |
 
@@ -41,6 +42,7 @@ The `honeypot-checker` package on npm is a different project, so keep the `githu
 | --- | --- |
 | `--chain <name>` | Network to check, see the table above |
 | `--rpc <url>` | Use your own RPC endpoint |
+| `--pool <id>` | Check only this Uniswap V4 pool |
 | `--json` | Print the result as JSON |
 
 | Exit code | Meaning |
@@ -52,27 +54,31 @@ The `honeypot-checker` package on npm is a different project, so keep the `githu
 ### In your own code
 
 ```shell
-npm install github:zpdldhkdl/honeypot-checker#v1.5.0
+npm install github:zpdldhkdl/honeypot-checker#v1.6.0
 ```
 
 ```js
 const { checkToken } = require("evm-honeypot-checker");
 
-const result = await checkToken("0x55d398326f99059fF775485246999027B3197955", {
-  chain: "bsc", // optional
-  rpc: "https://bsc-dataseed.binance.org/", // optional
+const result = await checkToken("0x6982508145454Ce325dDbE47a25d4ec3d2311933", {
+  chain: "ethereum", // optional, default bsc
+  rpc: "https://ethereum-rpc.publicnode.com", // optional
 });
 
-if (result.status === "Ok" && result.sellTax < 10) {
+// V2 and V3 results have buyTax and sellTax, V4 results have roundTripLoss
+const loss = result.roundTripLoss ?? result.sellTax;
+if (result.status === "Ok" && loss < 10) {
   // could be bought and sold at the current block
 }
 ```
 
 `checkToken` throws when the check itself failed. Do not treat that as a safe token.
 
-For Python, see [`example/python`](example/python).
+For Python, see [`example/python`](example/python). It does not check Uniswap V4.
 
 ## How it works
+
+### V2 and V3 pools
 
 The checker's bytecode is injected into an `eth_call` with a [state override](https://geth.ethereum.org/docs/interacting-with-geth/rpc/ns-eth#eth-call). The code exists only during that call, at a new random address each time, so a token cannot recognize it by address.
 
@@ -87,29 +93,48 @@ The tool tries WBNB or WETH, then USDT, then USDC as the base token, and stops a
 
 The result becomes a tax: `(quoted - received) / quoted * 100`. The quote already includes the pool fee and price impact, so the gap is what the token itself takes.
 
+### Uniswap V4 pools
+
+A V4 pool can run its own code, called a hook, on every trade. The hook can refuse to let some wallets sell, or keep the money, while the token itself takes no tax. So V4 pools are checked differently, with `eth_simulateV1`:
+
+1. A wallet with a random address buys through Uniswap's official Universal Router, and sells in the next block. To the hook it looks like an ordinary trade from a wallet without history. All three router versions are tried.
+2. The result is the round trip loss: how much of the money does not come back. It includes the pool fee, the hook's share and the token's tax. A loss of 90% or more counts as a failed sell.
+3. Every pool with a supported pair and a fee below 50% is tested, and also with a hundred times the amount to see which ones are deep. Honeypots often have small pools that can be sold in, next to the main pool that cannot.
+
+V4 is skipped when the token's V2 or V3 pool holds at least a tenth of what V4 holds, because that pool is a real way out.
+
+**Finding the pools.** V4 has no list of pools per token, so they are searched in the event logs. On Ethereum, the default endpoints search all of them. On Base, they only search about the last day. If most of the token is in older pools, the check fails with exit code 1 instead of guessing. Then pass the pool with `--pool`, or an RPC that can search all logs with `--rpc`.
+
 ## Reading the result
 
 | Result | Meaning |
 | --- | --- |
 | Low buy and sell tax | The token could be bought and sold at the current block |
-| High sell tax | The sell goes through, but the token keeps most of the value |
+| High sell tax or round trip loss | The sell goes through, but much of the value is lost |
 | `sell failed` (`SellFailed`) | The token was bought but could not be approved or sold. This is the typical honeypot |
 | `buy failed` (`BuyFailed`) | The buy reverted or delivered nothing. Trading may be closed, the amount may be over a limit, or the pool may be too small to fill it |
-| `no liquidity pool` (`NoPool`) | The token has no usable V2 or V3 pool with WBNB or WETH, USDT or USDC |
+| `no liquidity pool` (`NoPool`) | The token has no usable pool with the native coin, WBNB or WETH, USDT or USDC |
 | Any other error | The check itself failed (RPC, address), so it says nothing about the token |
 
 ## Limitations
 
 - The result holds for the current block only. An owner can still change taxes, pause trading or block addresses later.
-- The buyer is a contract, so a token that blocks contracts or allows only listed wallets can behave differently for a normal wallet.
+- In V2 and V3 checks the buyer is a contract, so a token that blocks contracts or allows only listed wallets can behave differently for a normal wallet.
 - A token with a maximum transaction size can fail without being a honeypot. Lower `VALUE` in [`src/chains.js`](src/chains.js) to check.
-- Only the pools in the table above are checked. A token that trades only on Uniswap V4, PancakeSwap Infinity or a launchpad is reported as having no pool. On Ethereum, many new tokens launch on Uniswap V4.
+- Only the pools in the table above are checked. A token that trades only on PancakeSwap Infinity, Aerodrome, Uniswap V3 on Base, Uniswap V4 on BSC or Arbitrum, or a launchpad is reported as having no pool.
 - V3 pools holding less than 0.01 BNB or 0.001 ETH are ignored.
 - V3 pools reject tokens that take a tax on sell, so such a token is reported as `SellFailed` if its main pool is on V3.
-- Only one pool is tested. A token can behave differently in its other pools.
-- The RPC must support state overrides in `eth_call`. The default endpoints do.
+- Only one V2 or V3 pool is tested. A token can behave differently in its other pools.
+- A hook can still behave well now and block sells later, or favour wallets it knows. The trades you see in a pool can all come from such wallets.
+- The RPC must support state overrides in `eth_call`, and `eth_simulateV1` for Uniswap V4. The default endpoints do.
+- On Ethereum, the token address is also sent to Tenderly's public endpoint to search for V4 pools. With `--rpc`, only your endpoint is used.
 
 Use it as one signal, not as proof that a token is safe.
+
+## Upgrading from v1.5.0
+
+- On Ethereum, a result can now come from a Uniswap V4 pool. It has `roundTripLoss`, `poolId` and `hook`, and no `buyTax` or `sellTax`.
+- `checkToken` can throw for a token whose main pool is on V4 and could not be found.
 
 ## Upgrading from v1.4.0
 

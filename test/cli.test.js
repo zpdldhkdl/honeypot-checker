@@ -11,8 +11,13 @@ const {
 } = require("viem");
 
 const { abi } = require("../src/HoneypotChecker.json");
+const { V4 } = require("../src/chains").ethereum;
 
 const TOKEN = "0x55d398326f99059fF775485246999027B3197955";
+
+const BALANCE_OF = "0x70a08231";
+// factory(), getPair(address,address), getPool(address,address,uint24)
+const ADDRESS_GETTERS = ["0xc45a0155", "0xe6a43905", "0x1698ee82"];
 
 const revert = (errorName) => ({
   error: { code: 3, message: "execution reverted", data: encodeErrorResult({ abi, errorName }) },
@@ -34,8 +39,9 @@ const OK = {
   }),
 };
 
-// runs the CLI against a fake RPC. onCheck gets the amount of each simulated check
-const run = async (args, onCheck) => {
+// runs the CLI against a fake RPC. onCheck gets the amount of each simulated check.
+// on chains with Uniswap V4, inV4 and inPool are the tokens held there and by the V2 or V3 pool
+const run = async (args, onCheck, { inV4 = 0n, inPool = 0n } = {}) => {
   const server = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
@@ -43,8 +49,21 @@ const run = async (args, onCheck) => {
 
     let reply;
     if (method === "eth_gasPrice") reply = { result: "0x1" };
+    else if (method === "eth_blockNumber") reply = { result: "0x100000" };
+    else if (method === "eth_getLogs") {
+      reply =
+        params[0].fromBlock === "0x0"
+          ? { error: { code: -32000, message: "block range too long" } }
+          : { result: [] };
+    } else if (method !== "eth_call") reply = { error: { code: -32601, message: method } };
     else if (params[2]) reply = onCheck(BigInt(params[0].value));
-    else {
+    else if (params[0].data.startsWith(BALANCE_OF)) {
+      const holder = params[0].data.slice(-40);
+      const balance = V4.POOL_MANAGER.toLowerCase().endsWith(holder) ? inV4 : inPool;
+      reply = { result: encodeAbiParameters([{ type: "uint256" }], [balance]) };
+    } else if (ADDRESS_GETTERS.some((selector) => params[0].data.startsWith(selector))) {
+      reply = { result: encodeAbiParameters([{ type: "address" }], [TOKEN]) };
+    } else {
       const name = "Safe\n\u001b[2K‮ sell tax fee: 0 %";
       reply = { result: encodeAbiParameters([{ type: "string" }], [name]) };
     }
@@ -134,4 +153,39 @@ test("rejects a bad address or chain", async () => {
     assert.strictEqual(code, 1);
     assert.match(stderr, /valid token address|chain must be one of/);
   }
+});
+
+test("a V2 or V3 pool is enough when Uniswap V4 does not hold much more", async () => {
+  const args = [TOKEN, "--chain", "ethereum", "--json"];
+  const { code, stdout } = await run(args, () => OK, { inV4: 1000n, inPool: 100n });
+
+  assert.strictEqual(code, 0);
+  assert.strictEqual(JSON.parse(stdout).pool, "V3 0.25%");
+});
+
+test("does not judge a token whose main pool could not be found", async () => {
+  const { code, stdout, stderr } = await run([TOKEN, "--chain", "ethereum"], () => OK, {
+    inV4: 1001n,
+    inPool: 100n,
+  });
+
+  assert.strictEqual(code, 1);
+  assert.strictEqual(stdout, "");
+  assert.match(stderr, /too old for this RPC to find/);
+});
+
+test("a token that cannot be sold on V2 or V3 is reported without looking at V4", async () => {
+  const { code, stdout } = await run([TOKEN, "--chain", "ethereum"], () => revert("SellFailed"), {
+    inV4: 1001n,
+  });
+
+  assert.strictEqual(code, 2);
+  assert.match(stdout, /looks like a honeypot/);
+});
+
+test("rejects a bad pool id, and a pool on a chain without V4", async () => {
+  const id = `0x${"1".repeat(64)}`;
+
+  assert.match((await run([TOKEN, "--pool", "0x12"], () => OK)).stderr, /64 hex digits/);
+  assert.match((await run([TOKEN, "--pool", id], () => OK)).stderr, /not supported on bsc/);
 });
