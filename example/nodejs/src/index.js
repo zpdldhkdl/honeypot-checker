@@ -3,7 +3,8 @@ const { createPublicClient, erc20Abi, http } = require("viem");
 const {
   RPC,
   PANCAKE_SWAP_ROUTER_ADDRESS,
-  WBNB_ADDRESS,
+  PANCAKE_SWAP_V3_ROUTER_ADDRESS,
+  BASE_TOKEN_ADDRESSES,
 } = require("./constants")(process.env.ENV);
 
 const HoneypotCheckerCaller = require("./HoneypotCheckerCaller");
@@ -18,21 +19,26 @@ const FAILURE_MESSAGES = {
 
 const main = async () => {
   const honeypotCheckerCaller = new HoneypotCheckerCaller(client),
-    baseTokenAddress = WBNB_ADDRESS,
     targetTokenAddress =
       process.argv[2] || "0x55d398326f99059fF775485246999027B3197955";
 
-  const result = await honeypotCheckerCaller.check(
-    PANCAKE_SWAP_ROUTER_ADDRESS,
-    [baseTokenAddress, targetTokenAddress]
-  );
+  let result;
+  for (const baseTokenAddress of BASE_TOKEN_ADDRESSES) {
+    result = await honeypotCheckerCaller.check(
+      PANCAKE_SWAP_ROUTER_ADDRESS,
+      [baseTokenAddress, targetTokenAddress],
+      PANCAKE_SWAP_V3_ROUTER_ADDRESS
+    );
+
+    if (result.status !== "NoPool") break;
+  }
 
   if (result.status !== "Ok") {
     console.log(FAILURE_MESSAGES[result.status]);
     return;
   }
 
-  const { buyGas, sellGas, estimatedBuy, exactBuy, estimatedSell, exactSell } =
+  const { buyGas, sellGas, estimatedBuy, exactBuy, estimatedSell, exactSell, v3Fee } =
     result;
 
   const [buyTax, sellTax] = [
@@ -58,6 +64,7 @@ const main = async () => {
   ===============================================
                 name: ${tokenName}
               symbol: ${tokenSymbol}
+                pool: ${v3Fee ? `V3 ${v3Fee / 10000} %` : "V2"}
     used gas for buy: ${buyGas}
             for sell: ${sellGas}
          buy tax fee: ${buyTax} %

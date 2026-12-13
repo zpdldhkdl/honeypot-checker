@@ -33,8 +33,9 @@ Output
 ===============================================
               name: Tether USD
             symbol: USDT
-  used gas for buy: 56783
-          for sell: 56036
+              pool: V3 0.05 %
+  used gas for buy: 126954
+          for sell: 71150
        buy tax fee: 0 %
       sell tax fee: 0 %
 ===============================================
@@ -44,12 +45,14 @@ Output
 
 The examples inject the checker's bytecode into an `eth_call` with a [state override](https://geth.ethereum.org/docs/interacting-with-geth/rpc/ns-eth#eth-call). The code exists only during that call, at a new random address each time, so a token cannot recognize it by address.
 
-[`HoneypotChecker.check(router, [baseToken, targetToken])`](honeypot-checker-contract/contracts/HoneypotChecker.sol) runs these steps in one call:
+[`HoneypotChecker.check(router, v3Router, [baseToken, targetToken])`](honeypot-checker-contract/contracts/HoneypotChecker.sol) runs these steps in one call:
 
 1. Wraps the simulated BNB (the examples use 1 BNB), or swaps it for the base token if that is not WBNB.
-2. Asks the router for a quote, then buys the target token.
+2. Picks the PancakeSwap V2 pair or V3 pool that holds the most base token, gets a quote from it, then buys the target token.
 3. Asks for a quote again, then approves the router and sells everything it received.
-4. Returns the quoted amount, the received amount and the gas used for both swaps.
+4. Returns the quoted amount, the received amount and the gas used for both swaps, plus the V3 fee tier (0 for V2).
+
+The examples try WBNB, then USDT, then USDC as the base token, and stop at the first one that has a pool.
 
 The examples turn that into a tax: `(quoted - received) / quoted * 100`. The quote already includes the pool fee and price impact, so the gap is what the token itself takes.
 
@@ -61,7 +64,7 @@ The examples turn that into a tax: `(quoted - received) / quoted * 100`. The quo
 | High sell tax | The sell goes through, but the token keeps most of the value |
 | `sell failed` (`SellFailed`) | The token was bought but could not be approved or sold. This is the typical honeypot |
 | `buy failed` (`BuyFailed`) | The buy reverted or delivered nothing. Trading may be closed, or 1 BNB may be over a limit |
-| `no liquidity pool` (`NoPool`) | There is no V2 pool with liquidity for this pair |
+| `no liquidity pool` (`NoPool`) | The token has no usable PancakeSwap V2 or V3 pool with WBNB, USDT or USDC |
 | Any other error | The check itself failed (RPC, address), so it says nothing about the token |
 
 ## Limitations
@@ -69,10 +72,19 @@ The examples turn that into a tax: `(quoted - received) / quoted * 100`. The quo
 - The result holds for the current block only. An owner can still change taxes, pause trading or block addresses later.
 - The buyer is a contract, so a token that blocks contracts or allows only listed wallets can behave differently for a normal wallet.
 - A token with a maximum transaction size can fail at 1 BNB without being a honeypot. Lower `value` in the caller to check.
-- Only routers with the PancakeSwap V2 interface are supported. A token that trades only on V3 or a launchpad is reported as having no pool.
+- Only PancakeSwap V2 and V3 pools are checked. A token that trades only on PancakeSwap Infinity, Uniswap or a launchpad is reported as having no pool.
+- V3 pools holding less than the tested amount (1 BNB) are ignored.
+- V3 pools reject tokens that take a tax on sell, so such a token is reported as `SellFailed` if its main pool is on V3.
+- Only one pool is tested. A token can behave differently in its other pools.
 - The RPC must support state overrides in `eth_call`. The default public BSC endpoint does.
 
 Use it as one signal, not as proof that a token is safe.
+
+## Upgrading from v1.2.0
+
+- A successful `check()` result has one more value at the end, `v3Fee`. Python code that unpacks the result needs a seventh variable.
+- `check()` still checks only V2 unless you pass the V3 router as the third argument.
+- `WBNB_ADDRESS` in the example config is now the `BASE_TOKEN_ADDRESSES` list.
 
 ## Upgrading from v1.1.0
 

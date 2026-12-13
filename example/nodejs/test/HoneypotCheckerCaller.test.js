@@ -54,6 +54,7 @@ test("the code is injected at a new address on every call", async () => {
     exactBuy: 4n,
     estimatedSell: 5n,
     exactSell: 6n,
+    v3Fee: 2500,
   };
   const caller = callerWith(async ({ params }) => {
     calls.push(params);

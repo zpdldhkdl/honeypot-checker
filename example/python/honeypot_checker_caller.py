@@ -5,6 +5,8 @@ from pathlib import Path
 from web3 import Web3
 from web3.exceptions import ContractCustomError
 
+ZERO_ADDRESS = "0x" + "0" * 40
+
 CHECKER = json.loads(
     (Path(__file__).parent.parent / "HoneypotChecker.json").read_text())
 
@@ -26,10 +28,12 @@ class HoneyPotCheckerCaller:
         self.gas_price = self.web3.to_wei("10", "gwei")
         self.value = self.web3.to_wei("1", "ether")
 
-    def check(self, router_address, path):
+    def check(self, router_address, path, v3_router_address=ZERO_ADDRESS):
         """
         Returns (status, result). status is "Ok", "NoPool", "BuyFailed" or
         "SellFailed", and result is None unless it is "Ok".
+        The last value of result is the fee tier of the V3 pool used, or 0 for
+        the V2 pair. Without v3_router_address only the V2 pair is checked.
         Raises when the check itself failed, which says nothing about the token.
         """
         # new addresses every time, so a token cannot recognize the checker
@@ -39,7 +43,7 @@ class HoneyPotCheckerCaller:
         contract = self.web3.eth.contract(address=checker, abi=CHECKER["abi"])
 
         try:
-            result = contract.functions.check(router_address, path).call(
+            result = contract.functions.check(router_address, v3_router_address, path).call(
                 {
                     "from": account,
                     "gas": self.gas_limit,
