@@ -131,34 +131,6 @@ V4 is skipped when the token's V2 or V3 pool holds at least a tenth of what V4 h
 
 Use it as one signal, not as proof that a token is safe.
 
-## Upgrading from v1.5.0
-
-- On Ethereum, a result can now come from a Uniswap V4 pool. It has `roundTripLoss`, `poolId` and `hook`, and no `buyTax` or `sellTax`.
-- `checkToken` can throw for a token whose main pool is on V4 and could not be found.
-
-## Upgrading from v1.4.0
-
-- The Node.js example is now the command line tool at the top of the repository. Use `--chain` instead of `ENV` and the `npm run start:*` scripts.
-- `example/HoneypotChecker.json` is now `src/HoneypotChecker.json`.
-
-## Upgrading from v1.3.0
-
-- In the example config, `PANCAKE_SWAP_ROUTER_ADDRESS` is now `V2_ROUTER_ADDRESS`, and `PANCAKE_SWAP_V3_ROUTER_ADDRESS` is now `V3_ROUTER_ADDRESS`.
-- The Node.js example stops with an error if `ENV` is not a known network. It used to fall back to the testnet.
-
-## Upgrading from v1.2.0
-
-- A successful `check()` result has one more value at the end, `v3Fee`. Python code that unpacks the result needs a seventh variable.
-- `check()` still checks only V2 unless you pass the V3 router as the third argument.
-- `WBNB_ADDRESS` in the example config is now the `BASE_TOKEN_ADDRESSES` list.
-
-## Upgrading from v1.1.0
-
-- The contract at `0x18E1D9d91D4ad5D05eCE0122257A5F88FE8E3e33` is no longer used. Tokens sent to it beforehand can hide a tax, so do not rely on it.
-- `check()` returns a status (`Ok`, `NoPool`, `BuyFailed`, `SellFailed`) instead of `null` or `None` on failure.
-- The caller no longer takes a contract address.
-- The Node.js example uses [viem](https://viem.sh), because web3.js is no longer maintained.
-
 ## Layout
 
 - [`src`](src): the command line tool and library, with the compiled contract in `HoneypotChecker.json`
