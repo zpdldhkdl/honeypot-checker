@@ -2,6 +2,9 @@
   "name": "honeypot-checker",
   "description": "smart contract that check the honeypot",
   "license": "MIT",
+  "scripts": {
+    "test": "hardhat test"
+  },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^2.0.0",
     "@openzeppelin/contracts": "^4.7.3",
