@@ -54,7 +54,8 @@ contract HoneypotChecker {
         }
 
         IV3Factory v3Factory = IV3Factory(v3Router.factory());
-        uint24[4] memory fees = [uint24(100), 500, 2500, 10000];
+        // 2500 exists on PancakeSwap, 3000 on Uniswap
+        uint24[5] memory fees = [uint24(100), 500, 2500, 3000, 10000];
 
         for (uint256 i = 0; i < fees.length; i++) {
             pool = v3Factory.getPool(base, target, fees[i]);

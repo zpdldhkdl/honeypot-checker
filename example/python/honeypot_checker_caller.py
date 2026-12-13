@@ -24,6 +24,7 @@ class HoneyPotCheckerCaller:
     def __init__(self, web3: Web3) -> None:
         self.web3 = web3
 
+        # defaults for BSC, gas_price must not be below the base fee of the chain
         self.gas_limit = 4_000_000
         self.gas_price = self.web3.to_wei("10", "gwei")
         self.value = self.web3.to_wei("1", "ether")
@@ -52,7 +53,9 @@ class HoneyPotCheckerCaller:
                 },
                 state_override={
                     checker: {"code": CHECKER["deployedBytecode"]},
-                    account: {"balance": self.value * 2},
+                    account: {
+                        "balance": self.value + self.gas_limit * self.gas_price
+                    },
                 },
             )
         except ContractCustomError as e:

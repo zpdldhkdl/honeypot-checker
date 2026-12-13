@@ -128,6 +128,16 @@ describe("HoneypotChecker", () => {
       expect(result.exactSell).to.equal(percent(ONE, 90));
     });
 
+    it("finds the pool in every fee tier", async () => {
+      await fund(v3Router, ONE.mul(3));
+      const token = await deployV3Token();
+
+      for (const fee of [100, 500, 2500, 3000, 10000]) {
+        await v3Router.setFee(fee);
+        expect((await checkV3(token)).v3Fee).to.equal(fee);
+      }
+    });
+
     it("uses the V2 pair when it holds more than the V3 pool", async () => {
       await fund(router, ONE.mul(3));
       await fund(v3Router, ONE.mul(2));
