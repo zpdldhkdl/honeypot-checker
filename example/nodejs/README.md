@@ -2,11 +2,9 @@
 
 ![img](https://user-images.githubusercontent.com/49149450/193416379-b1e9d249-f041-4f81-b64a-aa3c057c2394.png)
 
-- if the token is a `honeypot` or `the liquidity pool for the pair does not exist`, `honeypot or lp doesn't exist` is printed. any other error means the check itself failed.
+- if the token cannot be checked to the end, the reason is printed: no liquidity pool, buy failed, or sell failed (typical for a `honeypot`). any other error means the check itself failed.
 
 - if the base token is not WBNB, it is displayed through the swap process of `wbnb` -> `base token` -> `target` token.
-
-- since correct results can be obtained only when the LP pool exists, logic to check the existence of the lp pool is required in actual use.
 
 ## BSC MAINNET
 
@@ -16,6 +14,4 @@
 
 ## BSC TESTNET
 
-- need to modify `HONEYPOT_CHECKER_ADDRESS` of constants before use.
-
-`npm run start:testnet`
+`npm run start:testnet -- [token address]`

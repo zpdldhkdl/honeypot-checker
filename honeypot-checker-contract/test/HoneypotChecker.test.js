@@ -1,7 +1,10 @@
 const { expect } = require("chai");
-const { ethers } = require("hardhat");
+const { artifacts, ethers, network } = require("hardhat");
+
+const exported = require("../../example/HoneypotChecker.json");
 
 const ONE = ethers.utils.parseEther("1");
+const Blocked = { None: 0, Buy: 1, Approve: 2, Sell: 3 };
 const percent = (amount, value) => amount.mul(value).div(100);
 
 describe("HoneypotChecker", () => {
@@ -10,14 +13,18 @@ describe("HoneypotChecker", () => {
   const deploy = async (name, ...args) =>
     (await ethers.getContractFactory(name)).deploy(...args);
 
-  const deployToken = ({ buyTax = 0, sellTax = 0, sellBlocked = false } = {}) =>
-    deploy("MockToken", router.address, buyTax, sellTax, sellBlocked);
+  const deployToken = ({ buyTax = 0, sellTax = 0, blocked = Blocked.None } = {}) =>
+    deploy("MockToken", router.address, buyTax, sellTax, blocked);
 
   const check = (base, target) =>
     checker.callStatic.check(router.address, [base, target], { value: ONE });
 
   beforeEach(async () => {
-    checker = await deploy("HoneypotChecker");
+    // same as the examples: the code sits at a random address, nothing is deployed
+    const { deployedBytecode } = await artifacts.readArtifact("HoneypotChecker");
+    const { address } = ethers.Wallet.createRandom();
+    await network.provider.send("hardhat_setCode", [address, deployedBytecode]);
+    checker = await ethers.getContractAt("HoneypotChecker", address);
     router = await deploy("MockRouter");
     weth = await router.WETH();
   });
@@ -45,10 +52,34 @@ describe("HoneypotChecker", () => {
     expect(result.exactSell).to.equal(percent(bought, 75));
   });
 
-  it("reverts when selling is blocked", async () => {
-    const token = await deployToken({ sellBlocked: true });
+  for (const [reason, options, error] of [
+    ["the buy is blocked", { blocked: Blocked.Buy }, "BuyFailed"],
+    ["the buy delivers nothing", { buyTax: 100 }, "BuyFailed"],
+    ["the approval is blocked", { blocked: Blocked.Approve }, "SellFailed"],
+    ["the sell is blocked", { blocked: Blocked.Sell }, "SellFailed"],
+  ]) {
+    it(`reverts with ${error} when ${reason}`, async () => {
+      const token = await deployToken(options);
 
-    await expect(check(weth, token.address)).to.be.revertedWith("sell blocked");
+      await expect(
+        check(weth, token.address)
+      ).to.be.revertedWithCustomError(checker, error);
+    });
+  }
+
+  it("reverts with NoPool when the pair has no liquidity", async () => {
+    const otherRouter = await deploy("MockRouter");
+    const token = await deploy("MockToken", otherRouter.address, 0, 0, Blocked.None);
+
+    await expect(
+      check(weth, token.address)
+    ).to.be.revertedWithCustomError(checker, "NoPool");
+  });
+
+  it("matches the code the examples use (npm run export)", async () => {
+    const { abi, deployedBytecode } = await artifacts.readArtifact("HoneypotChecker");
+
+    expect(exported).to.deep.equal({ abi, deployedBytecode });
   });
 
   it("swaps into the base token first when it is not WETH", async () => {
