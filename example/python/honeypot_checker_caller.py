@@ -8,7 +8,7 @@ from web3.exceptions import ContractCustomError
 ZERO_ADDRESS = "0x" + "0" * 40
 
 CHECKER = json.loads(
-    (Path(__file__).parent.parent / "HoneypotChecker.json").read_text())
+    (Path(__file__).resolve().parents[2] / "src/HoneypotChecker.json").read_text())
 
 FAILURES = {
     Web3.to_hex(Web3.keccak(text=f"{name}()")[:4]): name

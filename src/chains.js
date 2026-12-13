@@ -1,11 +1,10 @@
 /**
  * VALUE is the amount of NATIVE_SYMBOL to simulate with.
  * BASE_TOKEN_ADDRESSES are tried in order until one has a pool with the token.
- * the second one is also checked when no token is given.
  */
-const configs = {
-  // BSC testnet, PancakeSwap
-  TESTNET: {
+module.exports = {
+  // PancakeSwap
+  "bsc-testnet": {
     RPC: "https://data-seed-prebsc-1-s1.binance.org:8545/",
     V2_ROUTER_ADDRESS: "0x9Ac64Cc6e4415144C455BD8E4837Fea55603e5c3",
     V3_ROUTER_ADDRESS: "0x1b81D678ffb9C0263b24A97847620C99d213eB14",
@@ -16,8 +15,8 @@ const configs = {
       "0xeD24FC36d5Ee211Ea25A80239Fb8C4Cfd80f12Ee", // BUSD
     ],
   },
-  // BSC, PancakeSwap
-  MAINNET: {
+  // PancakeSwap
+  bsc: {
     RPC: "https://bsc-dataseed.binance.org/",
     V2_ROUTER_ADDRESS: "0x10ED43C718714eb63d5aA57B78B54704E256024E",
     V3_ROUTER_ADDRESS: "0x1b81D678ffb9C0263b24A97847620C99d213eB14",
@@ -30,7 +29,7 @@ const configs = {
     ],
   },
   // Uniswap
-  ETHEREUM: {
+  ethereum: {
     RPC: "https://ethereum-rpc.publicnode.com",
     V2_ROUTER_ADDRESS: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
     V3_ROUTER_ADDRESS: "0xE592427A0AEce92De3Edee1F18E0157C05861564",
@@ -43,7 +42,7 @@ const configs = {
     ],
   },
   // Uniswap
-  ARBITRUM: {
+  arbitrum: {
     RPC: "https://arbitrum-one-rpc.publicnode.com",
     V2_ROUTER_ADDRESS: "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24",
     V3_ROUTER_ADDRESS: "0xE592427A0AEce92De3Edee1F18E0157C05861564",
@@ -55,12 +54,4 @@ const configs = {
       "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", // USDC
     ],
   },
-};
-
-module.exports = (ENV) => {
-  if (!configs[ENV]) {
-    throw new Error(`ENV must be one of ${Object.keys(configs).join(", ")}`);
-  }
-
-  return configs[ENV];
 };

@@ -6,41 +6,29 @@ Checks whether a token on BSC, Ethereum or Arbitrum can actually be sold before 
 
 A honeypot token lets you buy but blocks or heavily taxes the sell. This project simulates a buy and a sell against the real liquidity pool in a single `eth_call`. Nothing is deployed or sent on chain, and no private key or funds are needed.
 
-| Network | Checked pools | Node.js | Python `LAUNCH_ENVIRONMENT` |
-| --- | --- | --- | --- |
-| BSC | PancakeSwap V2, V3 | `npm run start:mainnet` | `MAINNET` |
-| Ethereum | Uniswap V2, V3 | `npm run start:ethereum` | `ETHEREUM` |
-| Arbitrum | Uniswap V2, V3 | `npm run start:arbitrum` | `ARBITRUM` |
-| BSC testnet | PancakeSwap V2, V3 | `npm run start:testnet` | `TESTNET` |
+| Network | `--chain` | Checked pools |
+| --- | --- | --- |
+| BSC | `bsc` (default) | PancakeSwap V2, V3 |
+| Ethereum | `ethereum` | Uniswap V2, V3 |
+| Arbitrum | `arbitrum` | Uniswap V2, V3 |
+| BSC testnet | `bsc-testnet` | PancakeSwap V2, V3 |
 
 ## Quick start
 
-Pass the address of the token you want to check. Without one, the examples check USDT.
-
-Node.js 18+
+With Node.js 18.3 or later, there is nothing to install:
 
 ```shell
-cd example/nodejs
-npm install
-npm run start:mainnet -- 0x55d398326f99059fF775485246999027B3197955
+npx github:zpdldhkdl/honeypot-checker 0x55d398326f99059fF775485246999027B3197955
+npx github:zpdldhkdl/honeypot-checker 0x6982508145454Ce325dDbE47a25d4ec3d2311933 --chain ethereum
 ```
 
-Python
-
-```shell
-cd example/python
-pip install -r requirements.txt
-cp .env.example .env   # choose the network here
-python main.py 0x55d398326f99059fF775485246999027B3197955
-```
-
-Output
+The `honeypot-checker` package on npm is a different project, so keep the `github:zpdldhkdl/` part.
 
 ```
 ===============================================
               name: Tether USD
             symbol: USDT
-              pool: V3 0.05 %
+              pool: V3 0.05%
        tested with: 1 BNB
   used gas for buy: 126954
           for sell: 71150
@@ -49,9 +37,44 @@ Output
 ===============================================
 ```
 
+| Option | |
+| --- | --- |
+| `--chain <name>` | Network to check, see the table above |
+| `--rpc <url>` | Use your own RPC endpoint |
+| `--json` | Print the result as JSON |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The token could be bought and sold. Check the tax too: a high one also exits with 0 |
+| 1 | The check itself failed, which says nothing about the token |
+| 2 | No pool, buy failed or sell failed |
+
+### In your own code
+
+```shell
+npm install github:zpdldhkdl/honeypot-checker#v1.5.0
+```
+
+```js
+const { checkToken } = require("evm-honeypot-checker");
+
+const result = await checkToken("0x55d398326f99059fF775485246999027B3197955", {
+  chain: "bsc", // optional
+  rpc: "https://bsc-dataseed.binance.org/", // optional
+});
+
+if (result.status === "Ok" && result.sellTax < 10) {
+  // could be bought and sold at the current block
+}
+```
+
+`checkToken` throws when the check itself failed. Do not treat that as a safe token.
+
+For Python, see [`example/python`](example/python).
+
 ## How it works
 
-The examples inject the checker's bytecode into an `eth_call` with a [state override](https://geth.ethereum.org/docs/interacting-with-geth/rpc/ns-eth#eth-call). The code exists only during that call, at a new random address each time, so a token cannot recognize it by address.
+The checker's bytecode is injected into an `eth_call` with a [state override](https://geth.ethereum.org/docs/interacting-with-geth/rpc/ns-eth#eth-call). The code exists only during that call, at a new random address each time, so a token cannot recognize it by address.
 
 [`HoneypotChecker.check(router, v3Router, [baseToken, targetToken])`](honeypot-checker-contract/contracts/HoneypotChecker.sol) runs these steps in one call:
 
@@ -60,9 +83,9 @@ The examples inject the checker's bytecode into an `eth_call` with a [state over
 3. Asks for a quote again, then approves the router and sells everything it received.
 4. Returns the quoted amount, the received amount and the gas used for both swaps, plus the V3 fee tier (0 for V2).
 
-The examples try WBNB or WETH, then USDT, then USDC as the base token, and stop at the first one that has a pool. They test with 1 BNB or 0.1 ETH. If no pool fits, they try again with a hundredth of that, because new tokens often have only a small V3 pool.
+The tool tries WBNB or WETH, then USDT, then USDC as the base token, and stops at the first one that has a pool. It tests with 1 BNB or 0.1 ETH. If no pool fits, it tries again with a hundredth of that, because new tokens often have only a small V3 pool.
 
-The examples turn that into a tax: `(quoted - received) / quoted * 100`. The quote already includes the pool fee and price impact, so the gap is what the token itself takes.
+The result becomes a tax: `(quoted - received) / quoted * 100`. The quote already includes the pool fee and price impact, so the gap is what the token itself takes.
 
 ## Reading the result
 
@@ -79,7 +102,7 @@ The examples turn that into a tax: `(quoted - received) / quoted * 100`. The quo
 
 - The result holds for the current block only. An owner can still change taxes, pause trading or block addresses later.
 - The buyer is a contract, so a token that blocks contracts or allows only listed wallets can behave differently for a normal wallet.
-- A token with a maximum transaction size can fail without being a honeypot. Lower `VALUE` in the example config to check.
+- A token with a maximum transaction size can fail without being a honeypot. Lower `VALUE` in [`src/chains.js`](src/chains.js) to check.
 - Only the pools in the table above are checked. A token that trades only on Uniswap V4, PancakeSwap Infinity or a launchpad is reported as having no pool. On Ethereum, many new tokens launch on Uniswap V4.
 - V3 pools holding less than 0.01 BNB or 0.001 ETH are ignored.
 - V3 pools reject tokens that take a tax on sell, so such a token is reported as `SellFailed` if its main pool is on V3.
@@ -87,6 +110,11 @@ The examples turn that into a tax: `(quoted - received) / quoted * 100`. The quo
 - The RPC must support state overrides in `eth_call`. The default endpoints do.
 
 Use it as one signal, not as proof that a token is safe.
+
+## Upgrading from v1.4.0
+
+- The Node.js example is now the command line tool at the top of the repository. Use `--chain` instead of `ENV` and the `npm run start:*` scripts.
+- `example/HoneypotChecker.json` is now `src/HoneypotChecker.json`.
 
 ## Upgrading from v1.3.0
 
@@ -108,9 +136,8 @@ Use it as one signal, not as proof that a token is safe.
 
 ## Layout
 
+- [`src`](src): the command line tool and library, with the compiled contract in `HoneypotChecker.json`
 - [`honeypot-checker-contract`](honeypot-checker-contract): the Solidity contract and its tests
-- [`example/HoneypotChecker.json`](example/HoneypotChecker.json): the compiled contract both examples use
-- [`example/nodejs`](example/nodejs): viem example
 - [`example/python`](example/python): web3.py example
 
 ## License
