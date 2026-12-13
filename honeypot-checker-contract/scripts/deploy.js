@@ -14,7 +14,7 @@ async function main() {
 
   await honeypotChecker.deployed();
 
-  console.log("deployed contract");
+  console.log(`deployed contract: ${honeypotChecker.address}`);
 }
 
 // We recommend this pattern to be able to use async/await everywhere
