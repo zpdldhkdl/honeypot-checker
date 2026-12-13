@@ -1,6 +1,7 @@
 /**
  * VALUE is the amount of NATIVE_SYMBOL to simulate with.
- * BASE_TOKEN_ADDRESSES are tried in order until one has a pool with the token.
+ * BASE_TOKEN_ADDRESSES are tried in order until one has a pool with the token. the first is WBNB or WETH.
+ * V4.LOG_RPC can search all blocks for V4 pools. without it only the last V4.LOG_BLOCKS are searched.
  */
 module.exports = {
   // PancakeSwap
@@ -40,6 +41,39 @@ module.exports = {
       "0xdAC17F958D2ee523a2206206994597C13D831ec7", // USDT
       "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", // USDC
     ],
+    V4: {
+      POOL_MANAGER: "0x000000000004444c5dc75cB358380D2e3dE08A90",
+      POSITION_MANAGER: "0xbD216513d74C8cf14cf4747E6AaA6420FF64ee9e",
+      ROUTERS: [
+        { ADDRESS: "0x23617e59A5925b2A4Bf75d73ff6711cD0b29De85", PARAMS: "new" }, // 2.1.2
+        { ADDRESS: "0x4C82D1fBFe28C977cBB58D8C7FF8FCF9F70a2cCA", PARAMS: "new" }, // 2.1.1
+        { ADDRESS: "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af", PARAMS: "old" }, // 2.0
+      ],
+      LOG_RPC: "https://gateway.tenderly.co/public/mainnet",
+      LOG_BLOCKS: 9999n,
+    },
+  },
+  // Uniswap V2 and V4, PancakeSwap V3
+  base: {
+    RPC: "https://base-rpc.publicnode.com",
+    V2_ROUTER_ADDRESS: "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24",
+    V3_ROUTER_ADDRESS: "0x1b81D678ffb9C0263b24A97847620C99d213eB14",
+    VALUE: "0.1",
+    NATIVE_SYMBOL: "ETH",
+    BASE_TOKEN_ADDRESSES: [
+      "0x4200000000000000000000000000000000000006", // WETH
+      "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", // USDC
+    ],
+    V4: {
+      POOL_MANAGER: "0x498581fF718922c3f8e6A244956aF099B2652b2b",
+      POSITION_MANAGER: "0x7C5f5A4bBd8fD63184577525326123B519429bDc",
+      ROUTERS: [
+        { ADDRESS: "0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40", PARAMS: "new" }, // 2.1.2
+        { ADDRESS: "0xFdf682F51FE81Aa4898F0AE2163d8A55c127fbC7", PARAMS: "new" }, // 2.1.1
+        { ADDRESS: "0x6fF5693b99212Da76ad316178A184AB56D299b43", PARAMS: "old" }, // 2.0
+      ],
+      LOG_BLOCKS: 49999n,
+    },
   },
   // Uniswap
   arbitrum: {
