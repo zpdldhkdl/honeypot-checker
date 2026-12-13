@@ -6,7 +6,7 @@ async function main() {
   const { abi, deployedBytecode } = await artifacts.readArtifact("HoneypotChecker");
 
   writeFileSync(
-    join(__dirname, "../../example/HoneypotChecker.json"),
+    join(__dirname, "../../src/HoneypotChecker.json"),
     JSON.stringify({ abi, deployedBytecode }, null, 2) + "\n"
   );
 }

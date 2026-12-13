@@ -8,7 +8,7 @@ const {
 } = require("viem");
 
 const HoneypotCheckerCaller = require("../src/HoneypotCheckerCaller");
-const { abi, deployedBytecode } = require("../../HoneypotChecker.json");
+const { abi, deployedBytecode } = require("../src/HoneypotChecker.json");
 
 const ROUTER = "0x10ED43C718714eb63d5aA57B78B54704E256024E";
 const PATH = [

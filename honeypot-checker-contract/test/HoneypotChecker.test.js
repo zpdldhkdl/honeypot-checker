@@ -1,7 +1,7 @@
 const { expect } = require("chai");
 const { artifacts, ethers, network } = require("hardhat");
 
-const exported = require("../../example/HoneypotChecker.json");
+const exported = require("../../src/HoneypotChecker.json");
 
 const ONE = ethers.utils.parseEther("1");
 const Blocked = { None: 0, Buy: 1, Approve: 2, Sell: 3 };

@@ -72,7 +72,9 @@ if __name__ == "__main__":
 
     def read(function_name):
         try:
-            return target_token_contract.functions[function_name]().call()
+            text = target_token_contract.functions[function_name]().call()
+            # the token creator chooses this text, so it must not be able to fake output lines
+            return "".join(c for c in text if c.isprintable())
         except Exception:
             # some old tokens do not return a string, which must not hide the result
             return "unknown"

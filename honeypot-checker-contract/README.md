@@ -1,6 +1,6 @@
 # HONEYPOT-CHECKER-CONTRACT
 
-the contract is never deployed. the examples inject its bytecode into an `eth_call`.
+the contract is never deployed. the tool and the Python example inject its bytecode into an `eth_call`.
 
 test 👇
 
@@ -9,7 +9,7 @@ npm install
 npm test
 ```
 
-after changing `HoneypotChecker.sol`, update the bytecode the examples use 👇
+after changing `HoneypotChecker.sol`, update the bytecode they use 👇
 
 ```shell
 npm run export

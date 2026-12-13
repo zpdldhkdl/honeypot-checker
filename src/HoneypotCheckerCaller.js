@@ -8,7 +8,7 @@ const {
   zeroAddress,
 } = require("viem");
 
-const { abi, deployedBytecode } = require("../../HoneypotChecker.json");
+const { abi, deployedBytecode } = require("./HoneypotChecker.json");
 
 const FAILURES = ["NoPool", "BuyFailed", "SellFailed"];
 
