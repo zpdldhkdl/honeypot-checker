@@ -4,12 +4,18 @@ pragma solidity ^0.8.0;
 import "./interfaces/IBEP20.sol";
 import "./interfaces/IWETH.sol";
 import "./interfaces/IRouter.sol";
-import "@openzeppelin/contracts/access/Ownable.sol";
 
-contract HoneypotChecker is Ownable {
-    constructor() {}
+/// Never deployed: callers inject this code at a random address with an eth_call
+/// state override. Storage is empty there, so state must be constant or local.
+contract HoneypotChecker {
+    uint256 constant MAX_INT = 2**256 - 1;
 
-    uint256 MAX_INT = 2**256 - 1;
+    /// The pair does not exist or has no liquidity.
+    error NoPool();
+    /// The buy reverted or delivered no tokens.
+    error BuyFailed();
+    /// The tokens were bought but could not be approved or sold.
+    error SellFailed();
 
     struct CheckerResponse {
         uint256 buyGas;
@@ -20,28 +26,33 @@ contract HoneypotChecker is Ownable {
         uint256 exactSell;
     }
 
-    function destroy() external payable onlyOwner {
-        address owner = owner();
-        selfdestruct(payable(owner));
-    }
+    /// Returns the gas used, or 0 if the swap reverted.
+    function _swap(IRouter router, uint256 amountIn, address[] memory path) internal returns (uint256) {
+        uint256 gasBefore = gasleft();
 
-    function _calculateGas(IRouter router, uint256 amountIn, address[] memory path) internal returns (uint256){
-        uint256 usedGas = gasleft();
-
-        router.swapExactTokensForTokensSupportingFeeOnTransferTokens(
-            amountIn, 
-            0, 
-            path, 
-            address(this), 
+        try router.swapExactTokensForTokensSupportingFeeOnTransferTokens(
+            amountIn,
+            0,
+            path,
+            address(this),
             block.timestamp + 100
-        );
-
-        usedGas = usedGas - gasleft();
-
-        return usedGas;
+        ) {
+            return gasBefore - gasleft();
+        } catch {
+            return 0;
+        }
     }
 
-    function check(address dexRouter, address[] calldata path) external payable returns(CheckerResponse memory) {
+    /// Returns the quoted output, or 0 if the router cannot quote the pair.
+    function _quote(IRouter router, uint256 amountIn, address[] memory path) internal view returns (uint256) {
+        try router.getAmountsOut(amountIn, path) returns (uint256[] memory amounts) {
+            return amounts[1];
+        } catch {
+            return 0;
+        }
+    }
+
+    function check(address dexRouter, address[] calldata path) external payable returns (CheckerResponse memory response) {
         require(path.length == 2);
 
         IRouter router = IRouter(dexRouter);
@@ -49,71 +60,48 @@ contract HoneypotChecker is Ownable {
         IBEP20 baseToken = IBEP20(path[0]);
         IBEP20 targetToken = IBEP20(path[1]);
 
-        uint tokenBalance;
         address[] memory routePath = new address[](2);
-        uint expectedAmountsOut;
 
-        // anyone can send tokens here, so only count what each step adds
-        uint balanceBefore = baseToken.balanceOf(address(this));
+        // anyone can send tokens to any address, so only count what each step adds
+        uint256 balanceBefore = baseToken.balanceOf(address(this));
 
-        if(path[0] == router.WETH()) {
-            IWETH wbnb = IWETH(router.WETH());
-            wbnb.deposit{value: msg.value}();
-
-            tokenBalance = baseToken.balanceOf(address(this)) - balanceBefore;
-            expectedAmountsOut = router.getAmountsOut(msg.value, path)[1];
+        if (path[0] == router.WETH()) {
+            IWETH(path[0]).deposit{value: msg.value}();
         } else {
             routePath[0] = router.WETH();
             routePath[1] = path[0];
             router.swapExactETHForTokensSupportingFeeOnTransferTokens{value: msg.value}(
                 0,
                 routePath,
-                address(this), 
+                address(this),
                 block.timestamp + 100
             );
-            tokenBalance = baseToken.balanceOf(address(this)) - balanceBefore;
-            expectedAmountsOut = router.getAmountsOut(tokenBalance, path)[1];
         }
 
-        // approve token
-        baseToken.approve(dexRouter, MAX_INT);
-        targetToken.approve(dexRouter, MAX_INT);
+        uint256 amountIn = baseToken.balanceOf(address(this)) - balanceBefore;
 
-        uint estimatedBuy = expectedAmountsOut;
+        response.estimatedBuy = _quote(router, amountIn, path);
+        if (response.estimatedBuy == 0) revert NoPool();
+
+        baseToken.approve(dexRouter, MAX_INT);
 
         balanceBefore = targetToken.balanceOf(address(this));
+        response.buyGas = _swap(router, amountIn, path);
+        response.exactBuy = targetToken.balanceOf(address(this)) - balanceBefore;
+        if (response.buyGas == 0 || response.exactBuy == 0) revert BuyFailed();
 
-        uint buyGas = _calculateGas(router, tokenBalance, path);
+        try targetToken.approve(dexRouter, MAX_INT) {} catch {
+            revert SellFailed();
+        }
 
-        tokenBalance = targetToken.balanceOf(address(this)) - balanceBefore;
-
-        uint exactBuy = tokenBalance;
-
-        //swap Path
         routePath[0] = path[1];
         routePath[1] = path[0];
 
-        expectedAmountsOut = router.getAmountsOut(tokenBalance, routePath)[1];
-
-        uint estimatedSell = expectedAmountsOut;
+        response.estimatedSell = _quote(router, response.exactBuy, routePath);
 
         balanceBefore = baseToken.balanceOf(address(this));
-
-        uint sellGas = _calculateGas(router, tokenBalance, routePath);
-
-        tokenBalance = baseToken.balanceOf(address(this)) - balanceBefore;
-
-        uint exactSell = tokenBalance;
-
-        CheckerResponse memory response = CheckerResponse(
-            buyGas,
-            sellGas,
-            estimatedBuy,
-            exactBuy,
-            estimatedSell,
-            exactSell
-        );
-
-        return response;
+        response.sellGas = _swap(router, response.exactBuy, routePath);
+        response.exactSell = baseToken.balanceOf(address(this)) - balanceBefore;
+        if (response.sellGas == 0) revert SellFailed();
     }
 }

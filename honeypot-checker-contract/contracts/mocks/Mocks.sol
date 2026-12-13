@@ -9,23 +9,31 @@ contract MockWETH is ERC20("Wrapped", "W") {
     }
 }
 
-/// Burns a percentage of transfers from (buy) and to (sell) the router.
+/// Burns a percentage of transfers from (buy) and to (sell) the router, and can block one step.
 contract MockToken is ERC20("Mock", "MOCK") {
+    enum Blocked { None, Buy, Approve, Sell }
+
     address immutable router;
     uint256 immutable buyTax;
     uint256 immutable sellTax;
-    bool immutable sellBlocked;
+    Blocked immutable blocked;
 
-    constructor(address _router, uint256 _buyTax, uint256 _sellTax, bool _sellBlocked) {
+    constructor(address _router, uint256 _buyTax, uint256 _sellTax, Blocked _blocked) {
         router = _router;
         buyTax = _buyTax;
         sellTax = _sellTax;
-        sellBlocked = _sellBlocked;
+        blocked = _blocked;
         _mint(_router, 1000 ether);
     }
 
+    function approve(address spender, uint256 amount) public override returns (bool) {
+        require(blocked != Blocked.Approve, "approve blocked");
+        return super.approve(spender, amount);
+    }
+
     function _transfer(address from, address to, uint256 amount) internal override {
-        require(to != router || !sellBlocked, "sell blocked");
+        require(from != router || blocked != Blocked.Buy, "buy blocked");
+        require(to != router || blocked != Blocked.Sell, "sell blocked");
 
         uint256 tax = from == router ? buyTax : to == router ? sellTax : 0;
         uint256 fee = (amount * tax) / 100;
@@ -39,7 +47,8 @@ contract MockToken is ERC20("Mock", "MOCK") {
 contract MockRouter {
     MockWETH public immutable WETH = new MockWETH();
 
-    function getAmountsOut(uint256 amountIn, address[] calldata path) external pure returns (uint256[] memory amounts) {
+    function getAmountsOut(uint256 amountIn, address[] calldata path) external view returns (uint256[] memory amounts) {
+        require(IERC20(path[1]).balanceOf(address(this)) > 0, "no liquidity");
         amounts = new uint256[](path.length);
         for (uint256 i = 0; i < path.length; i++) amounts[i] = amountIn;
     }

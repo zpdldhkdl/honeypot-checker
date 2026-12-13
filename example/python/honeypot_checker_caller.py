@@ -1,36 +1,62 @@
+import json
+import os
+from pathlib import Path
+
 from web3 import Web3
-from web3.exceptions import ContractLogicError
-from constants.abi import HONEYPOT_CHECKER_ABI
+from web3.exceptions import ContractCustomError
+
+CHECKER = json.loads(
+    (Path(__file__).parent.parent / "HoneypotChecker.json").read_text())
+
+FAILURES = {
+    Web3.to_hex(Web3.keccak(text=f"{name}()")[:4]): name
+    for name in ("NoPool", "BuyFailed", "SellFailed")
+}
+
+
+def random_address():
+    return Web3.to_checksum_address(os.urandom(20))
 
 
 class HoneyPotCheckerCaller:
-    def __init__(self, web3: Web3, contract_address) -> None:
+    def __init__(self, web3: Web3) -> None:
         self.web3 = web3
 
         self.gas_limit = 4_000_000
         self.gas_price = self.web3.to_wei("10", "gwei")
         self.value = self.web3.to_wei("1", "ether")
 
-        self.honeypot_checker_contract = web3.eth.contract(
-            address=contract_address,
-            abi=HONEYPOT_CHECKER_ABI
-        )
-
     def check(self, router_address, path):
-        try:
-            result = self.honeypot_checker_contract.functions.check(
-                router_address, path
-            ).call({
-                "gas": self.gas_limit,
-                "gasPrice": self.gas_price,
-                "value": self.value
-            })
+        """
+        Returns (status, result). status is "Ok", "NoPool", "BuyFailed" or
+        "SellFailed", and result is None unless it is "Ok".
+        Raises when the check itself failed, which says nothing about the token.
+        """
+        # new addresses every time, so a token cannot recognize the checker
+        checker = random_address()
+        account = random_address()
 
-            return result
-        except ContractLogicError:
-            # only a revert says something about the token; an RPC failure does not
-            print("honeypot or lp doesn't exist")
-            return None
+        contract = self.web3.eth.contract(address=checker, abi=CHECKER["abi"])
+
+        try:
+            result = contract.functions.check(router_address, path).call(
+                {
+                    "from": account,
+                    "gas": self.gas_limit,
+                    "gasPrice": self.gas_price,
+                    "value": self.value
+                },
+                state_override={
+                    checker: {"code": CHECKER["deployedBytecode"]},
+                    account: {"balance": self.value * 2},
+                },
+            )
+        except ContractCustomError as e:
+            if e.data not in FAILURES:
+                raise
+            return FAILURES[e.data], None
+
+        return "Ok", result
 
     def calculate_tax_fee(self, estimated_price, exact_price):
         result = round(

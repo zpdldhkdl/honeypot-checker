@@ -1,8 +1,21 @@
-const { honeypotCheckerAbi } = require("./ABI");
+const { randomBytes } = require("node:crypto");
+const {
+  ContractFunctionRevertedError,
+  getAddress,
+  parseEther,
+  parseGwei,
+  toHex,
+} = require("viem");
+
+const { abi, deployedBytecode } = require("../../HoneypotChecker.json");
+
+const FAILURES = ["NoPool", "BuyFailed", "SellFailed"];
+
+const randomAddress = () => getAddress(toHex(randomBytes(20)));
 
 module.exports = class HoneypotCheckerCaller {
-  constructor(web3, checkerContract) {
-    this.web3 = web3;
+  constructor(client) {
+    this.client = client;
 
     /**
      * always use
@@ -11,35 +24,54 @@ module.exports = class HoneypotCheckerCaller {
      * 1 BNB Value
      * for simulation
      */
-    this.gasLimit = 4000000;
-    this.gasPrice = this.web3.utils.toWei("10", "gwei");
-    this.value = this.web3.utils.toWei("1");
-
-    this.honeypotCheckerContract = new web3.eth.Contract(
-      honeypotCheckerAbi,
-      checkerContract
-    );
+    this.gasLimit = 4000000n;
+    this.gasPrice = parseGwei("10");
+    this.value = parseEther("1");
   }
 
+  /**
+   * status is "Ok", "NoPool", "BuyFailed" or "SellFailed".
+   * throws when the check itself failed, which says nothing about the token.
+   */
   async check(routerAddress, path) {
+    // new addresses every time, so a token cannot recognize the checker
+    const checker = randomAddress();
+    const account = randomAddress();
+
     try {
-      return await this.honeypotCheckerContract.methods
-        .check(routerAddress, path)
-        .call({
-          value: this.value,
-          gasLimit: this.gasLimit,
-          gasPrice: this.gasPrice,
-        });
+      const { result } = await this.client.simulateContract({
+        account,
+        address: checker,
+        abi,
+        functionName: "check",
+        args: [routerAddress, path],
+        value: this.value,
+        gas: this.gasLimit,
+        gasPrice: this.gasPrice,
+        stateOverride: [
+          { address: checker, code: deployedBytecode },
+          { address: account, balance: this.value * 2n },
+        ],
+      });
+
+      return { status: "Ok", ...result };
     } catch (e) {
-      // only a revert says something about the token; an RPC failure does not
-      if (e.message.includes("execution reverted")) return null;
+      const revert = e.walk?.(
+        (cause) => cause instanceof ContractFunctionRevertedError
+      );
+      const status = revert?.data?.errorName;
+
+      if (FAILURES.includes(status)) return { status };
       throw e;
     }
   }
 
   calculateTaxFee(estimatedPrice, exactPrice) {
-    const result = (((estimatedPrice - exactPrice) / estimatedPrice) * 100).toFixed(1);
+    const result = (
+      (Number(estimatedPrice - exactPrice) / Number(estimatedPrice)) *
+      100
+    ).toFixed(1);
 
-    return result <= 0 ? 0 : result
+    return result <= 0 ? 0 : result;
   }
 };

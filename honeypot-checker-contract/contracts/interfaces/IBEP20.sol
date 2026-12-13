@@ -23,7 +23,8 @@ interface IBEP20 {
         view
         returns (uint256);
 
-    function approve(address spender, uint256 amount) external returns (bool);
+    // some tokens return nothing here, so the result is not declared
+    function approve(address spender, uint256 amount) external;
 
     function transferFrom(
         address sender,

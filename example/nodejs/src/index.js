@@ -1,23 +1,23 @@
-const Web3 = require("web3");
+const { createPublicClient, erc20Abi, http } = require("viem");
 
 const {
   RPC,
   PANCAKE_SWAP_ROUTER_ADDRESS,
   WBNB_ADDRESS,
-  HONEYPOT_CHECKER_ADDRESS,
 } = require("./constants")(process.env.ENV);
-
-const { bep20Abi } = require("./ABI");
 
 const HoneypotCheckerCaller = require("./HoneypotCheckerCaller");
 
-const web3 = new Web3(RPC);
+const client = createPublicClient({ transport: http(RPC) });
+
+const FAILURE_MESSAGES = {
+  NoPool: "no liquidity pool for this token",
+  BuyFailed: "buy failed: trading may be closed or limited",
+  SellFailed: "sell failed: this looks like a honeypot",
+};
 
 const main = async () => {
-  const honeypotCheckerCaller = new HoneypotCheckerCaller(
-      web3,
-      HONEYPOT_CHECKER_ADDRESS
-    ),
+  const honeypotCheckerCaller = new HoneypotCheckerCaller(client),
     baseTokenAddress = WBNB_ADDRESS,
     targetTokenAddress =
       process.argv[2] || "0x55d398326f99059fF775485246999027B3197955";
@@ -27,8 +27,8 @@ const main = async () => {
     [baseTokenAddress, targetTokenAddress]
   );
 
-  if (!result) {
-    console.log("honeypot or lp doesn't exist");
+  if (result.status !== "Ok") {
+    console.log(FAILURE_MESSAGES[result.status]);
     return;
   }
 
@@ -43,13 +43,16 @@ const main = async () => {
   /**
    * get symbol & token name
    */
-  const targetTokenContract = new web3.eth.Contract(
-    bep20Abi,
-    targetTokenAddress
-  );
+  const targetTokenContract = { address: targetTokenAddress, abi: erc20Abi };
 
-  const tokenSymbol = await targetTokenContract.methods.symbol().call(),
-    tokenName = await targetTokenContract.methods.name().call();
+  const tokenSymbol = await client.readContract({
+      ...targetTokenContract,
+      functionName: "symbol",
+    }),
+    tokenName = await client.readContract({
+      ...targetTokenContract,
+      functionName: "name",
+    });
 
   console.log(`
   ===============================================

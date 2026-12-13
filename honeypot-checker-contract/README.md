@@ -1,6 +1,6 @@
 # HONEYPOT-CHECKER-CONTRACT
 
-create an .env file according to the format of the .env.example file.
+the contract is never deployed. the examples inject its bytecode into an `eth_call`.
 
 test 👇
 
@@ -9,10 +9,8 @@ npm install
 npm test
 ```
 
-deploy 👇
+after changing `HoneypotChecker.sol`, update the bytecode the examples use 👇
 
 ```shell
-npx hardhat run scripts/deploy.js --network [network]
+npm run export
 ```
-
-If the network you want doesn't exist, add it to `hardhat.config.js`
