@@ -68,7 +68,7 @@ The examples turn that into a tax: `(quoted - received) / quoted * 100`. The quo
 - The result holds for the current block only. An owner can still change taxes, pause trading or block addresses later.
 - A token can recognize the checker contract and treat it differently from a normal wallet.
 - A token with a maximum transaction size can revert at 1 BNB without being a honeypot. Lower `value` in the caller to check.
-- The checker counts its whole token balance, so tokens sent to it beforehand can hide a tax.
+- The deployed contract above counts its whole token balance, so tokens sent to it beforehand can hide a tax. This is fixed in the source, but the address above still runs the old version.
 - Only routers with the PancakeSwap V2 interface are supported.
 
 Use it as one signal, not as proof that a token is safe.

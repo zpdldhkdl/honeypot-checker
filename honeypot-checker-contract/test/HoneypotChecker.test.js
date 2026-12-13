@@ -60,6 +60,51 @@ describe("HoneypotChecker", () => {
     expect(result.exactSell).to.equal(percent(ONE, 50));
   });
 
+  describe("when the checker already holds tokens", () => {
+    const prefund = async (token) => {
+      const [sender] = await ethers.getSigners();
+      await router.swapExactETHForTokensSupportingFeeOnTransferTokens(
+        0,
+        [weth, token.address],
+        sender.address,
+        0,
+        { value: ONE.mul(2) }
+      );
+      await token.transfer(checker.address, ONE);
+    };
+
+    it("does not let target tokens hide the tax", async () => {
+      const token = await deployToken({ buyTax: 50, sellTax: 50 });
+      await prefund(token);
+      const result = await check(weth, token.address);
+
+      expect(result.exactBuy).to.equal(percent(ONE, 50));
+      expect(result.estimatedSell).to.equal(percent(ONE, 50));
+      expect(result.exactSell).to.equal(percent(ONE, 25));
+    });
+
+    it("does not let WETH hide the tax", async () => {
+      const token = await deployToken({ buyTax: 50, sellTax: 50 });
+      const wrapped = await ethers.getContractAt("MockWETH", weth);
+      await wrapped.deposit({ value: ONE });
+      await wrapped.transfer(checker.address, ONE);
+      const result = await check(weth, token.address);
+
+      expect(result.exactBuy).to.equal(percent(ONE, 50));
+      expect(result.exactSell).to.equal(percent(ONE, 25));
+    });
+
+    it("does not count base tokens that are not WETH", async () => {
+      const base = await deployToken();
+      const token = await deployToken({ sellTax: 50 });
+      await prefund(base);
+      const result = await check(base.address, token.address);
+
+      expect(result.estimatedBuy).to.equal(ONE);
+      expect(result.exactSell).to.equal(percent(ONE, 50));
+    });
+  });
+
   it("rejects a path that is not a pair", async () => {
     await expect(
       checker.callStatic.check(router.address, [weth], { value: ONE })

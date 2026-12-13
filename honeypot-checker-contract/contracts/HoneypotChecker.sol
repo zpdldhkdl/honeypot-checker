@@ -53,12 +53,14 @@ contract HoneypotChecker is Ownable {
         address[] memory routePath = new address[](2);
         uint expectedAmountsOut;
 
+        // anyone can send tokens here, so only count what each step adds
+        uint balanceBefore = baseToken.balanceOf(address(this));
 
         if(path[0] == router.WETH()) {
             IWETH wbnb = IWETH(router.WETH());
             wbnb.deposit{value: msg.value}();
 
-            tokenBalance = baseToken.balanceOf(address(this));
+            tokenBalance = baseToken.balanceOf(address(this)) - balanceBefore;
             expectedAmountsOut = router.getAmountsOut(msg.value, path)[1];
         } else {
             routePath[0] = router.WETH();
@@ -69,7 +71,7 @@ contract HoneypotChecker is Ownable {
                 address(this), 
                 block.timestamp + 100
             );
-            tokenBalance = baseToken.balanceOf(address(this));
+            tokenBalance = baseToken.balanceOf(address(this)) - balanceBefore;
             expectedAmountsOut = router.getAmountsOut(tokenBalance, path)[1];
         }
 
@@ -79,9 +81,11 @@ contract HoneypotChecker is Ownable {
 
         uint estimatedBuy = expectedAmountsOut;
 
+        balanceBefore = targetToken.balanceOf(address(this));
+
         uint buyGas = _calculateGas(router, tokenBalance, path);
 
-        tokenBalance = targetToken.balanceOf(address(this));
+        tokenBalance = targetToken.balanceOf(address(this)) - balanceBefore;
 
         uint exactBuy = tokenBalance;
 
@@ -93,9 +97,11 @@ contract HoneypotChecker is Ownable {
 
         uint estimatedSell = expectedAmountsOut;
 
+        balanceBefore = baseToken.balanceOf(address(this));
+
         uint sellGas = _calculateGas(router, tokenBalance, routePath);
 
-        tokenBalance = baseToken.balanceOf(address(this));
+        tokenBalance = baseToken.balanceOf(address(this)) - balanceBefore;
 
         uint exactSell = tokenBalance;
 
