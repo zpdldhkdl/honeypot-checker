@@ -19,11 +19,11 @@ module.exports = class HoneypotCheckerCaller {
     this.client = client;
 
     /**
-     * always use
+     * defaults for BSC:
      * 4000000 GAS LIMIT,
      * 10 gwei gasPrice,
      * 1 BNB Value
-     * for simulation
+     * gasPrice must not be below the base fee of the chain
      */
     this.gasLimit = 4000000n;
     this.gasPrice = parseGwei("10");
@@ -53,7 +53,10 @@ module.exports = class HoneypotCheckerCaller {
         gasPrice: this.gasPrice,
         stateOverride: [
           { address: checker, code: deployedBytecode },
-          { address: account, balance: this.value * 2n },
+          {
+            address: account,
+            balance: this.value + this.gasLimit * this.gasPrice,
+          },
         ],
       });
 

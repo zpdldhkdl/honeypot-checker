@@ -8,9 +8,29 @@ from constants.abi import SIMPLE_BEP20
 
 FAILURE_MESSAGES = {
     "NoPool": "no liquidity pool for this token",
-    "BuyFailed": "buy failed: trading may be closed or limited",
+    "BuyFailed": "buy failed: trading may be closed or limited, or the pool too small",
     "SellFailed": "sell failed: this looks like a honeypot",
 }
+
+def check_token(honeypot_checker_caller, config, target_token_address):
+    value = Web3.to_wei(config["VALUE"], "ether")
+
+    # V3 pools smaller than the amount are skipped, and new tokens often have only those.
+    # only NoPool is retried: a smaller amount could hide a token that blocks large sells
+    for amount in (value, value // 100):
+        honeypot_checker_caller.value = amount
+
+        for base_token_address in config["BASE_TOKEN_ADDRESSES"]:
+            status, result = honeypot_checker_caller.check(
+                config["V2_ROUTER_ADDRESS"],
+                [base_token_address, target_token_address],
+                config["V3_ROUTER_ADDRESS"])
+
+            if status != "NoPool":
+                return status, result
+
+    return status, result
+
 
 if __name__ == "__main__":
     load_dotenv()
@@ -24,20 +44,14 @@ if __name__ == "__main__":
     w3 = Web3(Web3.HTTPProvider(rpc))
     honeypot_checker_caller = HoneyPotCheckerCaller(web3=w3)
 
-    router_address = config.get("PANCAKE_SWAP_ROUTER_ADDRESS")
-    v3_router_address = config.get("PANCAKE_SWAP_V3_ROUTER_ADDRESS")
+    # doubled, so it still covers the base fee if that rises before the check
+    honeypot_checker_caller.gas_price = w3.eth.gas_price * 2
 
     target_token_address = w3.to_checksum_address(
-        sys.argv[1] if len(sys.argv) > 1 else "0x55d398326f99059ff775485246999027b3197955")
+        sys.argv[1] if len(sys.argv) > 1 else config["BASE_TOKEN_ADDRESSES"][1])
 
-    for base_token_address in config["BASE_TOKEN_ADDRESSES"]:
-        status, check_result = honeypot_checker_caller.check(
-            router_address,
-            [base_token_address, target_token_address],
-            v3_router_address)
-
-        if status != "NoPool":
-            break
+    status, check_result = check_token(
+        honeypot_checker_caller, config, target_token_address)
 
     if status != "Ok":
         print(FAILURE_MESSAGES[status])
@@ -56,9 +70,17 @@ if __name__ == "__main__":
         abi=SIMPLE_BEP20
     )
 
-    target_token_name = target_token_contract.caller().name()
-    target_token_symbol = target_token_contract.caller().symbol()
+    def read(function_name):
+        try:
+            return target_token_contract.functions[function_name]().call()
+        except Exception:
+            # some old tokens do not return a string, which must not hide the result
+            return "unknown"
 
+    target_token_name = read("name")
+    target_token_symbol = read("symbol")
+
+    amount = w3.from_wei(honeypot_checker_caller.value, "ether")
     pool = f"V3 {v3_fee / 10000} %" if v3_fee else "V2"
 
     print(f"""
@@ -66,6 +88,7 @@ if __name__ == "__main__":
                       name: {target_token_name}
                     symbol: {target_token_symbol}
                       pool: {pool}
+               tested with: {amount} {config["NATIVE_SYMBOL"]}
           used gas for buy: {buy_gas}
                   for sell: {sell_gas}
                buy tax fee: {buy_tax} %

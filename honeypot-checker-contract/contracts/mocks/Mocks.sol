@@ -83,21 +83,26 @@ contract MockRouter {
     }
 }
 
-// shortcut: same 1:1 rate as MockRouter, with a single pool in the 0.25% tier
+// shortcut: same 1:1 rate as MockRouter, with a single pool
 contract MockV3Router {
     address public immutable factory = address(this);
     uint128 public liquidity = 1;
+    uint24 public fee = 2500;
+
+    function setFee(uint24 _fee) external {
+        fee = _fee;
+    }
 
     function setLiquidity(uint128 _liquidity) external {
         liquidity = _liquidity;
     }
 
-    function getPool(address, address, uint24 fee) external view returns (address) {
-        return fee == 2500 ? address(this) : address(0);
+    function getPool(address, address, uint24 _fee) external view returns (address) {
+        return _fee == fee ? address(this) : address(0);
     }
 
     function exactInputSingle(IV3Router.ExactInputSingleParams calldata params) external returns (uint256) {
-        require(params.fee == 2500, "no pool");
+        require(params.fee == fee, "no pool");
 
         // V3 pools send the output first and then require the full input
         IERC20(params.tokenOut).transfer(params.recipient, params.amountIn);

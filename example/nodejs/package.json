@@ -6,7 +6,9 @@
   "scripts": {
     "test": "node --test",
     "start:testnet": "ENV=TESTNET node ./src/index",
-    "start:mainnet": "ENV=MAINNET node ./src/index"
+    "start:mainnet": "ENV=MAINNET node ./src/index",
+    "start:ethereum": "ENV=ETHEREUM node ./src/index",
+    "start:arbitrum": "ENV=ARBITRUM node ./src/index"
   },
   "keywords": [],
   "author": "",
