@@ -123,7 +123,7 @@ V4 is skipped when the token's V2 or V3 pool holds at least a tenth of what V4 h
 - A token with a maximum transaction size can fail without being a honeypot. Lower `VALUE` in [`src/chains.js`](src/chains.js) to check.
 - Only the pools in the table above are checked. A token that trades only on PancakeSwap Infinity, Aerodrome, Uniswap V3 on Base, Uniswap V4 on BSC or Arbitrum, or a launchpad is reported as having no pool.
 - V3 pools holding less than 0.01 BNB or 0.001 ETH are ignored.
-- V3 pools reject tokens that take a tax on sell, so such a token is reported as `SellFailed` if its main pool is on V3.
+- V3 and V4 pools reject tokens that take a tax on sell, so such a token is reported as `SellFailed` if only those pools are found. It can still be sellable in a V2 pool with a pair this tool does not support.
 - Only one V2 or V3 pool is tested. A token can behave differently in its other pools.
 - A hook can still behave well now and block sells later, or favour wallets it knows. The trades you see in a pool can all come from such wallets.
 - The RPC must support state overrides in `eth_call`, and `eth_simulateV1` for Uniswap V4. The default endpoints do.
