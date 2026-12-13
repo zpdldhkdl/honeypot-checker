@@ -2,6 +2,8 @@
 pragma solidity >=0.6.2;
 
 interface IRouter {
+    function factory() external view returns (address);
+
     function WETH() external pure returns (address);
 
     function swapExactTokensForTokensSupportingFeeOnTransferTokens(
@@ -33,3 +35,9 @@ interface IRouter {
         returns (uint256[] memory amounts);
 }
 
+interface IFactory {
+    function getPair(address tokenA, address tokenB)
+        external
+        view
+        returns (address);
+}

@@ -5,6 +5,7 @@ const {
   parseEther,
   parseGwei,
   toHex,
+  zeroAddress,
 } = require("viem");
 
 const { abi, deployedBytecode } = require("../../HoneypotChecker.json");
@@ -31,9 +32,11 @@ module.exports = class HoneypotCheckerCaller {
 
   /**
    * status is "Ok", "NoPool", "BuyFailed" or "SellFailed".
+   * v3Fee is the fee tier of the V3 pool used, or 0 for the V2 pair.
+   * without v3RouterAddress only the V2 pair is checked.
    * throws when the check itself failed, which says nothing about the token.
    */
-  async check(routerAddress, path) {
+  async check(routerAddress, path, v3RouterAddress = zeroAddress) {
     // new addresses every time, so a token cannot recognize the checker
     const checker = randomAddress();
     const account = randomAddress();
@@ -44,7 +47,7 @@ module.exports = class HoneypotCheckerCaller {
         address: checker,
         abi,
         functionName: "check",
-        args: [routerAddress, path],
+        args: [routerAddress, v3RouterAddress, path],
         value: this.value,
         gas: this.gasLimit,
         gasPrice: this.gasPrice,

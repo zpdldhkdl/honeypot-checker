@@ -25,21 +25,25 @@ if __name__ == "__main__":
     honeypot_checker_caller = HoneyPotCheckerCaller(web3=w3)
 
     router_address = config.get("PANCAKE_SWAP_ROUTER_ADDRESS")
+    v3_router_address = config.get("PANCAKE_SWAP_V3_ROUTER_ADDRESS")
 
-    base_token_address = config.get("WBNB_ADDRESS")
     target_token_address = w3.to_checksum_address(
         sys.argv[1] if len(sys.argv) > 1 else "0x55d398326f99059ff775485246999027b3197955")
 
-    path = [base_token_address, target_token_address]
+    for base_token_address in config["BASE_TOKEN_ADDRESSES"]:
+        status, check_result = honeypot_checker_caller.check(
+            router_address,
+            [base_token_address, target_token_address],
+            v3_router_address)
 
-    status, check_result = honeypot_checker_caller.check(
-        router_address, path=path)
+        if status != "NoPool":
+            break
 
     if status != "Ok":
         print(FAILURE_MESSAGES[status])
         exit()
 
-    buy_gas, sell_gas, estimated_buy, exact_buy, estimated_sell, exact_sell = check_result
+    buy_gas, sell_gas, estimated_buy, exact_buy, estimated_sell, exact_sell, v3_fee = check_result
 
     buy_tax = honeypot_checker_caller.calculate_tax_fee(
         estimated_buy, exact_buy)
@@ -55,10 +59,13 @@ if __name__ == "__main__":
     target_token_name = target_token_contract.caller().name()
     target_token_symbol = target_token_contract.caller().symbol()
 
+    pool = f"V3 {v3_fee / 10000} %" if v3_fee else "V2"
+
     print(f"""
           ===============================================
                       name: {target_token_name}
                     symbol: {target_token_symbol}
+                      pool: {pool}
           used gas for buy: {buy_gas}
                   for sell: {sell_gas}
                buy tax fee: {buy_tax} %

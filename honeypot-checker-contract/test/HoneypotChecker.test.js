@@ -17,7 +17,7 @@ describe("HoneypotChecker", () => {
     deploy("MockToken", router.address, buyTax, sellTax, blocked);
 
   const check = (base, target) =>
-    checker.callStatic.check(router.address, [base, target], { value: ONE });
+    checker.callStatic.check(router.address, ethers.constants.AddressZero, [base, target], { value: ONE });
 
   beforeEach(async () => {
     // same as the examples: the code sits at a random address, nothing is deployed
@@ -76,6 +76,12 @@ describe("HoneypotChecker", () => {
     ).to.be.revertedWithCustomError(checker, "NoPool");
   });
 
+  it("reverts with NoPool when the target is not a token", async () => {
+    await expect(
+      check(weth, ethers.Wallet.createRandom().address)
+    ).to.be.revertedWithCustomError(checker, "NoPool");
+  });
+
   it("matches the code the examples use (npm run export)", async () => {
     const { abi, deployedBytecode } = await artifacts.readArtifact("HoneypotChecker");
 
@@ -89,6 +95,77 @@ describe("HoneypotChecker", () => {
 
     expect(result.exactBuy).to.equal(ONE);
     expect(result.exactSell).to.equal(percent(ONE, 50));
+  });
+
+  describe("with a V3 router", () => {
+    let v3Router, wrapped;
+
+    const deployV3Token = ({ buyTax = 0, sellTax = 0, blocked = Blocked.None } = {}) =>
+      deploy("MockToken", v3Router.address, buyTax, sellTax, blocked);
+
+    const checkV3 = (token) =>
+      checker.callStatic.check(router.address, v3Router.address, [weth, token.address], { value: ONE });
+
+    const fund = async (pool, amount) => {
+      await wrapped.deposit({ value: amount });
+      await wrapped.transfer(pool.address, amount);
+    };
+
+    beforeEach(async () => {
+      v3Router = await deploy("MockV3Router");
+      wrapped = await ethers.getContractAt("MockWETH", weth);
+    });
+
+    it("uses the V3 pool when it holds more than the V2 pair", async () => {
+      await fund(router, ONE.mul(2));
+      await fund(v3Router, ONE.mul(3));
+      const result = await checkV3(await deployV3Token({ buyTax: 10 }));
+
+      expect(result.v3Fee).to.equal(2500);
+      expect(result.estimatedBuy).to.equal(ONE);
+      expect(result.exactBuy).to.equal(percent(ONE, 90));
+      expect(result.estimatedSell).to.equal(percent(ONE, 90));
+      expect(result.exactSell).to.equal(percent(ONE, 90));
+    });
+
+    it("uses the V2 pair when it holds more than the V3 pool", async () => {
+      await fund(router, ONE.mul(3));
+      await fund(v3Router, ONE.mul(2));
+      const result = await checkV3(await deployToken({ sellTax: 10 }));
+
+      expect(result.v3Fee).to.equal(0);
+      expect(result.exactSell).to.equal(percent(ONE, 90));
+    });
+
+    it("ignores a V3 pool with no liquidity at the current price", async () => {
+      await fund(v3Router, ONE.mul(3));
+      await v3Router.setLiquidity(0);
+      const result = await checkV3(await deployToken());
+
+      expect(result.v3Fee).to.equal(0);
+    });
+
+    it("ignores a V3 pool smaller than the trade", async () => {
+      await fund(v3Router, ONE.div(2));
+      const result = await checkV3(await deployToken({ sellTax: 10 }));
+
+      expect(result.v3Fee).to.equal(0);
+    });
+
+    for (const [reason, options, error] of [
+      ["the buy is blocked", { blocked: Blocked.Buy }, "BuyFailed"],
+      ["the approval is blocked", { blocked: Blocked.Approve }, "SellFailed"],
+      ["the sell is blocked", { blocked: Blocked.Sell }, "SellFailed"],
+      ["the pool rejects a taxed sell", { sellTax: 10 }, "SellFailed"],
+    ]) {
+      it(`reverts with ${error} when ${reason}`, async () => {
+        await fund(v3Router, ONE.mul(3));
+
+        await expect(
+          checkV3(await deployV3Token(options))
+        ).to.be.revertedWithCustomError(checker, error);
+      });
+    }
   });
 
   describe("when the checker already holds tokens", () => {
@@ -138,7 +215,7 @@ describe("HoneypotChecker", () => {
 
   it("rejects a path that is not a pair", async () => {
     await expect(
-      checker.callStatic.check(router.address, [weth], { value: ONE })
+      checker.callStatic.check(router.address, ethers.constants.AddressZero, [weth], { value: ONE })
     ).to.be.reverted;
   });
 });

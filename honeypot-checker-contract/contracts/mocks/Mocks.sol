@@ -2,6 +2,7 @@
 pragma solidity ^0.8.0;
 
 import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import "../interfaces/IV3Router.sol";
 
 contract MockWETH is ERC20("Wrapped", "W") {
     function deposit() external payable {
@@ -46,6 +47,11 @@ contract MockToken is ERC20("Mock", "MOCK") {
 // shortcut: swaps 1:1 with no pool fee or price impact, use a forked PancakeSwap to test those
 contract MockRouter {
     MockWETH public immutable WETH = new MockWETH();
+    address public immutable factory = address(this);
+
+    function getPair(address, address) external view returns (address) {
+        return address(this);
+    }
 
     function getAmountsOut(uint256 amountIn, address[] calldata path) external view returns (uint256[] memory amounts) {
         require(IERC20(path[1]).balanceOf(address(this)) > 0, "no liquidity");
@@ -74,5 +80,31 @@ contract MockRouter {
         IERC20(path[0]).transferFrom(msg.sender, address(this), amountIn);
         uint256 received = IERC20(path[0]).balanceOf(address(this)) - balanceBefore;
         IERC20(path[1]).transfer(to, received);
+    }
+}
+
+// shortcut: same 1:1 rate as MockRouter, with a single pool in the 0.25% tier
+contract MockV3Router {
+    address public immutable factory = address(this);
+    uint128 public liquidity = 1;
+
+    function setLiquidity(uint128 _liquidity) external {
+        liquidity = _liquidity;
+    }
+
+    function getPool(address, address, uint24 fee) external view returns (address) {
+        return fee == 2500 ? address(this) : address(0);
+    }
+
+    function exactInputSingle(IV3Router.ExactInputSingleParams calldata params) external returns (uint256) {
+        require(params.fee == 2500, "no pool");
+
+        // V3 pools send the output first and then require the full input
+        IERC20(params.tokenOut).transfer(params.recipient, params.amountIn);
+        uint256 balanceBefore = IERC20(params.tokenIn).balanceOf(address(this));
+        IERC20(params.tokenIn).transferFrom(msg.sender, address(this), params.amountIn);
+        require(IERC20(params.tokenIn).balanceOf(address(this)) == balanceBefore + params.amountIn, "IIA");
+
+        return params.amountIn;
     }
 }
